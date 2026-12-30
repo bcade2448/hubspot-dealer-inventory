@@ -1,0 +1,3 @@
+VIN,Stock Number,Year,Make,Model,Trim,Condition,Price,MSRP,Rebate Price,Miles,Body Type,Fuel Type,Exterior Color,Location,Description,Photo1,Photo2,Photo3
+1HTMMAAL5EH123456,T-1001,2026,International,HX620,Premium,New,189000,210000,199500,120,Dump,Diesel,White,Main Lot,"Brand new HX620 dump truck ready for work.",https://example.com/photos/hx620-front.jpg,https://example.com/photos/hx620-side.jpg,https://example.com/photos/hx620-rear.jpg
+4UZAANBW8KC987654,T-1002,2021,Isuzu,NPR-HD,,Used,54900,,,48250,Box Truck,Gas,Silver,North Yard,"Clean one-owner box truck with liftgate.",https://example.com/photos/npr-front.jpg,,

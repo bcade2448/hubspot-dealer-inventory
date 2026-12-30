@@ -1,0 +1,40 @@
+{
+  "uid": "dealer_inventory_app",
+  "type": "app",
+  "config": {
+    "description": "Publish your vehicle inventory as a fast, SEO-friendly search and detail experience on your HubSpot site. On install it provisions the theme, HubDB tables, and dynamic pages for you, then keeps inventory synced from your dealer feed.",
+    "name": "Dealer Inventory",
+    "distribution": "marketplace",
+    "auth": {
+      "type": "oauth",
+      "redirectUrls": [
+        "https://your-backend.example.com/api/oauth/callback"
+      ],
+      "requiredScopes": [
+        "oauth",
+        "content",
+        "hubdb",
+        "crm.objects.contacts.read",
+        "crm.objects.contacts.write",
+        "forms",
+        "files"
+      ],
+      "optionalScopes": [],
+      "conditionallyRequiredScopes": []
+    },
+    "permittedUrls": {
+      "fetch": [
+        "https://api.hubapi.com",
+        "https://your-backend.example.com"
+      ],
+      "iframe": [],
+      "img": []
+    },
+    "support": {
+      "supportEmail": "support@example.com",
+      "documentationUrl": "https://example.com/docs",
+      "supportUrl": "https://example.com/support",
+      "supportPhone": "+18005550100"
+    }
+  }
+}

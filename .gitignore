@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+.vercel/
+
+# HubSpot CLI
+.hs/
+hubspot.config.yml
+
+# Built by backend's build:widget script
+backend/public/widget/

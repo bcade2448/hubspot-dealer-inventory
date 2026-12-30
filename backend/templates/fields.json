@@ -1,0 +1,21 @@
+[
+  {
+    "type": "text",
+    "name": "page_title",
+    "label": "Inventory page title",
+    "default": "Truck Inventory"
+  },
+  {
+    "type": "group",
+    "name": "palette",
+    "label": "Brand palette",
+    "children": [
+      { "type": "color", "name": "brand", "label": "Brand / action", "default": { "color": "#2f6fb0" } },
+      { "type": "color", "name": "brand_dark", "label": "Brand (hover)", "default": { "color": "#255d95" } },
+      { "type": "color", "name": "ink", "label": "Heading text", "default": { "color": "#3b373b" } },
+      { "type": "color", "name": "slate", "label": "Muted text", "default": { "color": "#656e77" } },
+      { "type": "color", "name": "mist", "label": "Borders", "default": { "color": "#cad4df" } },
+      { "type": "color", "name": "fog", "label": "Surfaces", "default": { "color": "#dddbde" } }
+    ]
+  }
+]

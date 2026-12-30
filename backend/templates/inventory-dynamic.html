@@ -1,0 +1,365 @@
+<!--
+  templateType: page
+  label: Inventory (search + detail)
+  isAvailableForNewContent: true
+-->
+{# ONE HubDB dynamic page bound to the `inventory` table:
+     - listing view  (no row)  -> mounts the React InstantSearch island
+     - detail view   (a row)   -> server-rendered HubL for SEO
+   Bind this template's page to the `inventory` HubDB table in the page's
+   "Advanced settings -> Dynamic pages" (or it's picked up via useForPages). #}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {# The dealer's own name, from their portal settings. A hardcoded brand here would put
+     someone else's company in the <title> of every dealer who installs — which is exactly
+     what search engines index and what shows in the browser tab. #}
+  {% set dealer = site_settings.company_name %}
+  {# Theme setting (Settings -> Website -> Themes), so a dealer selling trailers or vans
+     is not stuck with "Truck". default(_, true) also covers a field cleared to "". #}
+  {% set page_title = theme.page_title|default("Truck Inventory", true) %}
+  {% if dynamic_page_hubdb_row %}
+    {% set row = dynamic_page_hubdb_row %}
+    <title>{{ row.year }} {{ row.make }} {{ row.model }}{% if row.body_type %} {{ row.body_type }}{% endif %}{% if dealer %} | {{ dealer }}{% endif %}</title>
+    <meta name="description" content="{{ row.condition }} {{ row.year }} {{ row.make }} {{ row.model }} — {{ row.body_type }}{% if row.miles %}, {{ row.miles|format_number }} miles{% endif %}{% if row.price and row.price > 0 %}, ${{ row.price|format_number }}{% endif %}. Stock #{{ row.stock_number }}.">
+  {% else %}
+    <title>{{ page_title }}{% if dealer %} | {{ dealer }}{% endif %}</title>
+    <meta name="description" content="Browse{% if dealer %} {{ dealer }}'s{% endif %} new and used truck inventory.">
+  {% endif %}
+  {# ---------- canonical + social ---------- #}
+  {% set page_url = request.scheme ~ "://" ~ request.domain ~ request.path %}
+  <link rel="canonical" href="{{ page_url }}">
+  {% if dynamic_page_hubdb_row %}
+    {% set row = dynamic_page_hubdb_row %}
+    {% set s = row.specs|fromjson %}
+    {% set photolist = row.photos|split('|') %}
+    {% set og_title = row.year ~ " " ~ row.make ~ " " ~ row.model %}
+    <meta property="og:type" content="product">
+    <meta property="og:title" content="{{ og_title }}">
+    <meta property="og:description" content="{{ row.body_type }}{% if row.miles %} · {{ row.miles|format_number }} miles{% endif %} · Stock #{{ row.stock_number }}">
+    <meta property="og:url" content="{{ page_url }}">
+    {% if photolist and photolist[0] %}<meta property="og:image" content="{{ photolist[0] }}">{% endif %}
+    <meta name="twitter:card" content="summary_large_image">
+
+    {# ---------- Vehicle + Offer: what turns this into a rich result, and what an LLM reads
+         instead of inferring the price and mileage from prose. Every value goes through
+         escapejson because feed text routinely contains quotes. ---------- #}
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Vehicle",
+      "name": "{{ og_title|escapejson }}",
+      "url": "{{ page_url|escapejson }}"
+      {% if row.vin %},"vehicleIdentificationNumber": "{{ row.vin|escapejson }}"{% endif %}
+      {% if row.stock_number %},"sku": "{{ row.stock_number|escapejson }}"{% endif %}
+      {% if row.make %},"brand": { "@type": "Brand", "name": "{{ row.make|escapejson }}" }{% endif %}
+      {% if row.model %},"model": "{{ row.model|escapejson }}"{% endif %}
+      {% if row.year %},"vehicleModelDate": "{{ row.year|escapejson }}"{% endif %}
+      {% if row.ext_color %},"color": "{{ row.ext_color|escapejson }}"{% endif %}
+      {% if row.fuel_type %},"fuelType": "{{ row.fuel_type|escapejson }}"{% endif %}
+      {% if row.body_type %},"bodyType": "{{ row.body_type|escapejson }}"{% endif %}
+      {% if row.description %},"description": "{{ row.description|striptags|escapejson }}"{% endif %}
+      {% if row.miles %},"mileageFromOdometer": { "@type": "QuantitativeValue", "value": {{ row.miles }}, "unitCode": "SMI" }{% endif %}
+      {% if row.condition %},"itemCondition": "https://schema.org/{% if row.condition|lower == 'new' %}New{% else %}Used{% endif %}Condition"{% endif %}
+      {% if s.engine_make or s.engine or s.horsepower %},"vehicleEngine": {
+        "@type": "EngineSpecification"
+        {% if s.engine_make or s.engine %},"name": "{{ (s.engine_make ~ " " ~ s.engine)|trim|escapejson }}"{% endif %}
+        {% if s.horsepower %},"enginePower": { "@type": "QuantitativeValue", "value": {{ s.horsepower }}, "unitCode": "BHP" }{% endif %}
+      }{% endif %}
+      {% if s.transmission %},"vehicleTransmission": "{{ s.transmission|escapejson }}"{% endif %}
+      {% if photolist and photolist[0] %},"image": [{% for p in photolist[:10] %}{% if not loop.first %},{% endif %}"{{ p|escapejson }}"{% endfor %}]{% endif %}
+      {# Offers carries the price, so it is omitted entirely rather than published as 0 —
+         a zero-price offer would be indexed as a free truck. #}
+      {% if row.price and row.price > 0 %},"offers": {
+        "@type": "Offer",
+        "price": {{ row.price }},
+        "priceCurrency": "USD",
+        "availability": "https://schema.org/{% if row.status == 'sold' %}SoldOut{% else %}InStock{% endif %}",
+        "url": "{{ page_url|escapejson }}"
+        {% if dealer %},"seller": { "@type": "AutoDealer", "name": "{{ dealer|escapejson }}" }{% endif %}
+      }{% endif %}
+    }
+    </script>
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        { "@type": "ListItem", "position": 1, "name": "Inventory", "item": "{{ (request.scheme ~ "://" ~ request.domain ~ "/inventory")|escapejson }}" },
+        { "@type": "ListItem", "position": 2, "name": "{{ og_title|escapejson }}" }
+      ]
+    }
+    </script>
+  {% else %}
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="{{ page_title }}{% if dealer %} | {{ dealer }}{% endif %}">
+    <meta property="og:url" content="{{ page_url }}">
+    <meta name="twitter:card" content="summary">
+
+    {# The listing is rendered client-side by Algolia, so a crawler that does not run
+       JavaScript sees an empty div. Emitting the inventory server-side from HubDB makes the
+       listing page itself indexable rather than relying solely on the detail pages. #}
+    {% set listrows = hubdb_table_rows(dynamic_page_hubdb_table_id, "&limit=100") %}
+    {% if listrows %}
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "ItemList",
+      "name": "{{ page_title|escapejson }}",
+      "numberOfItems": {{ listrows|length }},
+      "itemListElement": [
+        {% for r in listrows %}{% if not loop.first %},{% endif %}
+        {
+          "@type": "ListItem",
+          "position": {{ loop.index }},
+          "url": "{{ (request.scheme ~ "://" ~ request.domain ~ request.path ~ "/" ~ r.hs_path)|escapejson }}",
+          "name": "{{ (r.year ~ " " ~ r.make ~ " " ~ r.model)|trim|escapejson }}"
+        }
+        {% endfor %}
+      ]
+    }
+    </script>
+    {% endif %}
+  {% endif %}
+
+  {{ standard_header_includes }}
+  <link rel="stylesheet" href="__ASSET_BASE__/inventory-search.css">
+  {# Shared by both views: the listing widget reads the index, the detail page reads the form
+     target. The search key is search-only and public by design. #}
+  <script>
+    window.__INVENTORY__ = {
+      appId: "__ALGOLIA_APP_ID__",
+      searchKey: "__ALGOLIA_SEARCH_KEY__",
+      indexName: "__ALGOLIA_INDEX__",
+      portalId: "__PORTAL_ID__",
+      leadFormId: "__LEAD_FORM_ID__",
+      pageTitle: "{{ page_title|escapejson }}"
+    };
+  </script>
+  {# palette bridge: dealer theme-settings -> CSS vars (rebrands both views) #}
+  <style>
+    /* Only emit a variable the dealer has actually set. An unset theme.palette value renders
+       empty — `--color-brand: ;` is a VALID custom property whose var() is invalid at
+       computed-value time, so every `bg-brand`/`text-brand` silently loses its colour and the
+       stylesheet's own defaults never get a chance to apply. Portals without a configured
+       palette (most of them, at install) must fall back, not blank out. */
+    :root{
+      {% if theme.palette.brand.color %}--color-brand: {{ theme.palette.brand.color }};{% endif %}
+      {% if theme.palette.brand_dark.color %}--color-brand-dark: {{ theme.palette.brand_dark.color }};{% endif %}
+      {% if theme.palette.ink.color %}--color-ink: {{ theme.palette.ink.color }};{% endif %}
+      {% if theme.palette.slate.color %}--color-slate: {{ theme.palette.slate.color }};{% endif %}
+      {% if theme.palette.mist.color %}--color-mist: {{ theme.palette.mist.color }};{% endif %}
+      {% if theme.palette.fog.color %}--color-fog: {{ theme.palette.fog.color }};{% endif %}
+    }
+    /* self-contained styles for the server-rendered detail view */
+    .vd{max-width:1120px;margin:0 auto;padding:32px 20px 64px;font:15px/1.55 Inter,system-ui,sans-serif;color:var(--color-ink);}
+    .vd a{color:inherit;text-decoration:none;}
+    .vd__back{display:inline-flex;gap:6px;font-weight:600;font-size:14px;color:var(--color-slate);margin-bottom:24px;}
+    .vd__grid{display:grid;grid-template-columns:1fr;gap:32px;}
+    @media(min-width:900px){.vd__grid{grid-template-columns:1fr 1fr;}}
+    .vd__hero{aspect-ratio:4/3;border-radius:16px;overflow:hidden;background:#eceff3;position:relative;}
+    .vd__hero img{width:100%;height:100%;object-fit:cover;}
+    .vd__badge{position:absolute;top:14px;left:14px;background:var(--color-brand);color:#fff;font-size:11px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;padding:5px 11px;border-radius:7px;}
+    .vd__thumbs{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px;}
+    .vd__thumbs img{aspect-ratio:4/3;width:100%;object-fit:cover;border-radius:10px;border:1px solid var(--color-mist);}
+    .vd__more{margin-top:12px;}
+    .vd__more summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--color-brand);}
+    .vd__more .vd__thumbs{margin-top:12px;}
+    .vd__sub{font-weight:600;color:var(--color-slate);font-size:14px;}
+    .vd__title{font-size:28px;font-weight:800;text-transform:uppercase;letter-spacing:.3px;margin:4px 0 10px;}
+    .vd__loc{display:flex;gap:6px;align-items:center;color:var(--color-slate);font-weight:600;font-size:13px;}
+    .vd__pricecard{margin-top:22px;border:1px solid var(--color-mist);border-radius:16px;padding:22px;}
+    .vd__price-l{font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--color-slate);}
+    .vd__price{font-size:34px;font-weight:850;letter-spacing:-.5px;}
+    .vd__msrp{color:var(--color-slate);font-size:14px;text-decoration:line-through;margin-top:2px;}
+    .vd__rebate{font-weight:700;font-size:15px;margin-top:6px;}
+    .vd__cta{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--color-brand);color:#fff;font-weight:700;font-size:14px;padding:13px 22px;border-radius:12px;margin-top:16px;}
+    .vd__cta:hover{background:var(--color-brand-dark);}
+    .vd__hl{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:22px;}
+    .vd__hl > div{background:#f6f6f7;border-radius:12px;padding:14px;}
+    .vd__hl-k{font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--color-slate);}
+    .vd__hl-v{font-weight:700;margin-top:3px;}
+    .vd__panel{margin-top:40px;border:1px solid var(--color-mist);border-radius:16px;padding:26px;}
+    .vd__panel h2{font-size:18px;font-weight:800;margin:0 0 6px;}
+    .vd__specs{display:grid;grid-template-columns:1fr;gap:0 56px;margin-top:12px;}
+    @media(min-width:640px){.vd__specs{grid-template-columns:1fr 1fr;}}
+    .vd__spec{display:flex;justify-content:space-between;padding:13px 0;border-bottom:1px solid #f0f0f2;}
+    .vd__spec dt{color:var(--color-slate);font-size:14px;}
+    .vd__spec dd{font-weight:700;font-size:14px;margin:0;}
+    .vd__desc{margin-top:16px;color:var(--color-slate);line-height:1.7;}
+    .vd__lead{display:grid;gap:10px;margin-top:16px;max-width:520px;}
+    .vd__lead-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+    .vd__lead input,.vd__lead textarea{font:inherit;color:inherit;width:100%;border:1px solid var(--color-mist);border-radius:10px;padding:11px 13px;background:#fff;}
+    .vd__lead input:focus,.vd__lead textarea:focus{outline:2px solid var(--color-brand);outline-offset:1px;border-color:var(--color-brand);}
+    .vd__lead button{border:0;cursor:pointer;margin-top:4px;}
+    .vd__lead button:disabled{opacity:.55;cursor:default;}
+    .vd__lead-note{font-size:13px;color:var(--color-slate);margin:2px 0 0;}
+    .vd__lead-note.is-bad{color:#b91c1c;}
+    .vd__lead-ok{font-weight:700;padding:14px 0;}
+  </style>
+</head>
+<body>
+  {# Dealer's HubSpot theme header/nav renders above this in a full theme. #}
+
+  {% if dynamic_page_hubdb_row %}
+    {# ---------------- DETAIL (server-rendered, SEO) ---------------- #}
+    {% set row = dynamic_page_hubdb_row %}
+    {% set s = row.specs|fromjson %}
+    {% set photos = row.photos|split('|') %}
+    {% set specrows = [
+      ['Stock #', row.stock_number], ['VIN', row.vin], ['Trim', row.trim], ['Body Type', row.body_type],
+      ['Fuel Type', row.fuel_type], ['Condition', row.condition], ['Exterior Color', row.ext_color],
+      ['Miles', row.miles], ['Engine', s.engine], ['Engine Make', s.engine_make],
+      ['Horsepower', s.horsepower], ['Transmission', s.transmission], ['Transmission Model', s.transmission_model],
+      ['Axles', s.axles], ['Wheelbase', s.wheelbase], ['Rear Axle Make', s.rear_axle_make],
+      ['Rear Axle Ratio', s.rear_axle_ratio], ['Suspension', s.suspension]
+    ] %}
+    <main class="vd">
+      <a class="vd__back" href="/inventory">‹ Back to inventory</a>
+      <div class="vd__grid">
+        <div>
+          <div class="vd__hero">
+            {% if photos and photos[0] %}<img src="{{ photos[0] }}" alt="{{ row.year }} {{ row.make }} {{ row.model }}">{% endif %}
+            <span class="vd__badge">{{ row.condition }}</span>
+          </div>
+          {% if photos|length > 1 %}
+          <div class="vd__thumbs">
+            {% for p in photos[:8] %}<img src="{{ p }}" alt="{{ row.year }} {{ row.make }} {{ row.model }} photo {{ loop.index }}" loading="lazy">{% endfor %}
+          </div>
+          {# Dealers upload dozens of photos per truck. The rest stay in the served HTML inside a
+             <details> rather than behind JavaScript, so buyers and crawlers both get them. #}
+          {% if photos|length > 8 %}
+          <details class="vd__more">
+            <summary>Show all {{ photos|length }} photos</summary>
+            <div class="vd__thumbs">
+              {% for p in photos[8:] %}<img src="{{ p }}" alt="{{ row.year }} {{ row.make }} {{ row.model }} photo {{ loop.index + 8 }}" loading="lazy">{% endfor %}
+            </div>
+          </details>
+          {% endif %}
+          {% endif %}
+        </div>
+        <div>
+          <div class="vd__sub">{{ row.body_type }} · Stock #{{ row.stock_number }}</div>
+          <h1 class="vd__title">{{ row.year }} {{ row.make }} {{ row.model }}</h1>
+          {% if row.location_id %}<div class="vd__loc">◍ {{ row.location_id }}</div>{% endif %}
+          <div class="vd__pricecard">
+            <div class="vd__price-l">Our Price</div>
+            <div class="vd__price">{% if row.price and row.price > 0 %}${{ row.price|format_number }}{% else %}Call for Price{% endif %}</div>
+            {% if row.msrp and row.price and row.msrp > row.price %}
+            <div class="vd__msrp">MSRP ${{ row.msrp|format_number }}</div>
+            {% endif %}
+            {% if row.rebate_price and row.rebate_price > 0 %}
+            <div class="vd__rebate">After rebates ${{ row.rebate_price|format_number }}</div>
+            {% endif %}
+            <button type="button" class="vd__cta" id="vd-ask">✉ Check Availability</button>
+          </div>
+          <div class="vd__hl">
+            <div><div class="vd__hl-k">Engine</div><div class="vd__hl-v">{{ s.engine_make }} {{ s.engine }}</div></div>
+            <div><div class="vd__hl-k">Horsepower</div><div class="vd__hl-v">{{ s.horsepower }} HP</div></div>
+            <div><div class="vd__hl-k">Transmission</div><div class="vd__hl-v">{{ s.transmission }}</div></div>
+            <div><div class="vd__hl-k">Miles</div><div class="vd__hl-v">{{ row.miles|format_number }}</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="vd__panel">
+        <h2>Basic Information</h2>
+        <div class="vd__specs">
+          {% for pair in specrows %}
+            {% if pair[1] %}
+            <dl class="vd__spec"><dt>{{ pair[0] }}</dt><dd>{{ pair[1] }}</dd></dl>
+            {% endif %}
+          {% endfor %}
+        </div>
+      </div>
+
+      {% if row.description %}
+      <div class="vd__panel">
+        <h2>Description</h2>
+        <div class="vd__desc">{{ row.description }}</div>
+      </div>
+      {% endif %}
+
+      {# This is the page buyers land on from search, so it has to capture the enquiry itself.
+         It posts to the dealer's own HubSpot form, exactly as the search widget does. #}
+      <div class="vd__panel" id="vd-form">
+        <h2>Check Availability</h2>
+        <div class="vd__sub">{{ row.year }} {{ row.make }} {{ row.model }} · Stock #{{ row.stock_number }}</div>
+        {# Vehicle identifiers travel as escaped HTML attributes, never interpolated into the
+           script below: feed values are dealer-controlled, and an apostrophe in a model name
+           would break out of a JS string literal. #}
+        <form class="vd__lead" id="vd-lead"
+              data-detail="{{ row.year }} {{ row.make }} {{ row.model }} · Stock #{{ row.stock_number }} · VIN {{ row.vin }}">
+          <div class="vd__lead-row">
+            <input name="firstname" placeholder="First name" required>
+            <input name="lastname" placeholder="Last name" required>
+          </div>
+          <input name="email" type="email" placeholder="Email" required>
+          <input name="phone" type="tel" placeholder="Phone">
+          <textarea name="message" rows="3">I'm interested in the {{ row.year }} {{ row.make }} {{ row.model }} (Stock #{{ row.stock_number }}).</textarea>
+          <button type="submit" class="vd__cta" id="vd-send">Send inquiry</button>
+          <p class="vd__lead-note" id="vd-note"></p>
+        </form>
+      </div>
+    </main>
+
+    <script>
+      (function () {
+        var cfg = window.__INVENTORY__ || {};
+        var form = document.getElementById('vd-lead');
+        var note = document.getElementById('vd-note');
+        var send = document.getElementById('vd-send');
+        var ask = document.getElementById('vd-ask');
+        if (ask) ask.addEventListener('click', function () {
+          document.getElementById('vd-form').scrollIntoView({ behavior: 'smooth' });
+          var f = form.querySelector('input'); if (f) f.focus();
+        });
+        if (!form) return;
+        // No form provisioned for this portal: say so rather than showing a false thank-you.
+        if (!cfg.portalId || !cfg.leadFormId) {
+          note.textContent = 'Please call the dealer to enquire about this vehicle.';
+          note.className = 'vd__lead-note is-bad';
+          send.disabled = true;
+          return;
+        }
+        form.addEventListener('submit', function (e) {
+          e.preventDefault();
+          send.disabled = true; note.textContent = 'Sending…'; note.className = 'vd__lead-note';
+          var d = new FormData(form);
+          var detail = form.getAttribute('data-detail') || '';
+          fetch('https://api.hsforms.com/submissions/v3/integration/submit/' + cfg.portalId + '/' + cfg.leadFormId, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              fields: [
+                { name: 'firstname', value: d.get('firstname') || '' },
+                { name: 'lastname', value: d.get('lastname') || '' },
+                { name: 'email', value: d.get('email') || '' },
+                { name: 'phone', value: d.get('phone') || '' },
+                { name: 'message', value: (d.get('message') || '') + '\n\n— ' + detail }
+              ],
+              context: { pageUri: window.location.href, pageName: detail }
+            })
+          }).then(function (r) {
+            if (!r.ok) throw new Error(r.status);
+            form.innerHTML = '<p class="vd__lead-ok">Thanks — we\'ll be in touch shortly.</p>';
+          }).catch(function () {
+            note.textContent = 'We could not send that just now. Please try again, or call the dealer.';
+            note.className = 'vd__lead-note is-bad';
+            send.disabled = false;
+          });
+        });
+      })();
+    </script>
+
+  {% else %}
+    {# ---------------- LISTING (React InstantSearch island) ---------------- #}
+    <div id="inventory-root"></div>
+    <script src="__ASSET_BASE__/inventory-search.js"></script>
+  {% endif %}
+
+  {{ standard_footer_includes }}
+</body>
+</html>

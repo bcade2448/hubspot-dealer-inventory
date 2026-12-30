@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add photos</title>
+<style>
+  :root { --brand:#2f6fb0; --ink:#3b373b; --slate:#656e77; --mist:#e5e7eb; }
+  *{box-sizing:border-box}
+  body{margin:0;padding:24px;font:15px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:var(--ink);background:#fff}
+  h1{font-size:18px;font-weight:700;margin:0 0 20px}
+  #drop{border:2px dashed var(--mist);border-radius:16px;padding:40px 20px;text-align:center;transition:.15s;cursor:pointer;background:#fafafa}
+  #drop:hover,#drop.over{border-color:var(--brand);background:#f4f8fc}
+  #drop strong{color:var(--brand)}
+  .hint{color:var(--slate);font-size:13px;margin-top:6px}
+  ul{list-style:none;padding:0;margin:20px 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px}
+  li{position:relative;border:1px solid var(--mist);border-radius:12px;overflow:hidden;background:#f6f6f7}
+  li img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}
+  li .state{position:absolute;inset:auto 0 0 0;background:rgba(0,0,0,.62);color:#fff;font-size:11px;font-weight:600;padding:4px 6px;text-align:center}
+  li.done .state{background:rgba(22,132,72,.9)}
+  li.err .state{background:rgba(190,40,40,.92)}
+  .bar{display:flex;gap:10px;align-items:center;margin-top:22px;flex-wrap:wrap}
+  button{font:inherit;font-weight:600;border-radius:10px;padding:11px 18px;border:1px solid transparent;cursor:pointer}
+  .primary{background:var(--brand);color:#fff}
+  .primary:disabled{opacity:.55;cursor:default}
+  .ghost{background:#fff;border-color:var(--mist);color:var(--ink)}
+  .msg{margin-top:14px;font-size:14px}
+  .msg.ok{color:#166534}
+  .msg.bad{color:#b91c1c}
+</style>
+</head>
+<body>
+  <h1>Add photos</h1>
+
+  <div id="drop" tabindex="0" role="button" aria-label="Choose photos">
+    <div><strong>Choose photos</strong> or drag them here</div>
+    <div class="hint">JPEG, PNG or WebP · up to 12 at once</div>
+  </div>
+  <input id="file" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
+
+  <ul id="list"></ul>
+
+  <div class="bar">
+    <button id="go" class="primary" disabled>Upload</button>
+    <button id="clear" class="ghost" type="button">Clear</button>
+  </div>
+  <div id="msg" class="msg"></div>
+
+<script>
+const ticket = new URLSearchParams(location.search).get('t') || '';
+const drop = document.getElementById('drop'), input = document.getElementById('file');
+const list = document.getElementById('list'), go = document.getElementById('go');
+const msg = document.getElementById('msg'), clearBtn = document.getElementById('clear');
+let picked = [];
+
+const MAX_EDGE = 1600, QUALITY = 0.85;
+
+/** Resize in the browser: a phone photo is several MB, which is slow to upload and slower
+ *  for every buyer loading the vehicle page. 1600px is ample for a listing image. */
+async function shrink(file) {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
+  if (scale === 1 && file.size < 900_000) return { blob: file, type: file.type };
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', QUALITY));
+  return { blob: blob || file, type: 'image/jpeg' };
+}
+
+const toBase64 = (blob) => new Promise((resolve, reject) => {
+  const fr = new FileReader();
+  fr.onload = () => resolve(String(fr.result).split(',')[1]);
+  fr.onerror = reject;
+  fr.readAsDataURL(blob);
+});
+
+function render() {
+  list.innerHTML = '';
+  picked.forEach((p, i) => {
+    const li = document.createElement('li');
+    li.id = 'p' + i;
+    li.innerHTML = '<img alt=""><div class="state">Ready</div>';
+    li.querySelector('img').src = URL.createObjectURL(p.file);
+    list.appendChild(li);
+  });
+  go.disabled = picked.length === 0;
+}
+
+function add(files) {
+  msg.textContent = '';
+  const images = [...files].filter((f) => /^image\/(jpeg|png|webp)$/.test(f.type));
+  const skipped = files.length - images.length;
+  picked = picked.concat(images.map((file) => ({ file }))).slice(0, 12);
+  if (skipped > 0) { msg.className = 'msg bad'; msg.textContent = skipped + ' file(s) skipped — only JPEG, PNG and WebP can be used.'; }
+  render();
+}
+
+drop.addEventListener('click', () => input.click());
+drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') input.click(); });
+input.addEventListener('change', () => add(input.files));
+;['dragenter','dragover'].forEach((n) => drop.addEventListener(n, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+;['dragleave','drop'].forEach((n) => drop.addEventListener(n, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', (e) => add(e.dataTransfer.files));
+clearBtn.addEventListener('click', () => { picked = []; msg.textContent = ''; render(); });
+
+go.addEventListener('click', async () => {
+  if (!picked.length) return;
+  go.disabled = true; msg.textContent = ''; msg.className = 'msg';
+  picked.forEach((_, i) => { document.querySelector('#p' + i + ' .state').textContent = 'Uploading…'; });
+
+  try {
+    const payload = [];
+    for (const p of picked) {
+      const { blob, type } = await shrink(p.file);
+      payload.push({ name: p.file.name, type, data: await toBase64(blob) });
+    }
+    const res = await fetch('/api/upload', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ticket, files: payload }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || ('Upload failed (' + res.status + ')'));
+
+    const ok = (data.urls || []).length;
+    picked.forEach((_, i) => {
+      const li = document.getElementById('p' + i);
+      const good = i < ok;
+      li.classList.add(good ? 'done' : 'err');
+      li.querySelector('.state').textContent = good ? 'Added' : 'Failed';
+    });
+    msg.className = 'msg ok';
+    msg.textContent = ok + ' photo(s) added. Close this window to attach them to the vehicle.';
+    if ((data.failed || []).length) { msg.className = 'msg bad'; msg.textContent += ' Some failed: ' + data.failed.join('; '); }
+    picked = [];
+  } catch (e) {
+    msg.className = 'msg bad';
+    msg.textContent = e.message || 'Upload failed. Please try again.';
+    picked.forEach((_, i) => { document.querySelector('#p' + i + ' .state').textContent = 'Ready'; });
+    go.disabled = false;
+  }
+});
+</script>
+</body>
+</html>

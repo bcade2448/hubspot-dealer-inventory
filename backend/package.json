@@ -1,0 +1,23 @@
+{
+  "name": "dealer-inventory-backend",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --import tsx --test \"lib/**/*.test.ts\"",
+    "build:widget": "cd ../storefront && npm install && npm run build && mkdir -p ../backend/public/widget && cp dist/inventory-search.js dist/inventory-search.css ../backend/public/widget/"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.45.0",
+    "algoliasearch": "^5.0.0",
+    "fast-xml-parser": "^5.10.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "tsx": "^4.0.0",
+    "typescript": "^5.0.0"
+  }
+}

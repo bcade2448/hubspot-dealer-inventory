@@ -1,0 +1,5 @@
+{
+  "buildCommand": "npm run build:widget",
+  "functions": { "api/**/*.ts": { "includeFiles": "templates/**" } },
+  "crons": [{ "path": "/api/sync/all", "schedule": "0 * * * *" }]
+}
